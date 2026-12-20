@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inventur Scanner</title>
+<meta name="theme-color" content="#0a5cff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f5);--mut:light-dark(#5b6470,#9aa4b2);--line:light-dark(#e3e6ea,#262c35);--card:light-dark(#f4f6f8,#161b22);--blue:#0a5cff;--blueink:light-dark(#0a4fd9,#6f9dff);--amber:#ffb400;--red:#e6261f;--green:#00a05a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+header{background:var(--blue);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 0}
+header .top{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:760px;margin:0 auto}
+h1{font-size:24px;line-height:1.05;margin:0;font-weight:800}
+#count{font-size:13px;white-space:nowrap;opacity:.9}
+nav{display:flex;max-width:760px;margin:8px auto 0}
+nav button{flex:1;border:0;background:none;color:#fff;opacity:.75;padding:12px 4px;font-weight:600;border-bottom:4px solid transparent;cursor:pointer;min-height:48px}
+nav button[aria-selected=true]{opacity:1;border-color:var(--amber)}
+main{max-width:760px;margin:0 auto;padding:12px 16px 24px}
+section[hidden]{display:none}
+#cam{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:52vh;width:100%}
+#cam video{width:100%;height:100%;object-fit:cover;display:block}
+#cam .frame{position:absolute;inset:18% 22%;border:3px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.28);pointer-events:none}
+#cam.hit .frame{border-color:#7dffb5}
+#cam .ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#fff;text-align:center;padding:16px;background:rgba(0,0,0,.55)}
+#cam .ov[hidden]{display:none}
+#cam .tb{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}
+#cam .tb button{min-height:44px;min-width:44px;border-radius:12px;border:0;background:rgba(0,0,0,.6);color:#fff;font-weight:700;padding:0 12px;cursor:pointer}
+#cam .tb button[aria-pressed=true]{background:var(--amber);color:#000}
+#scanstate{position:absolute;left:10px;bottom:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:10px;padding:6px 10px;font-size:13px}
+.row{display:flex;gap:8px;margin-top:12px}
+input[type=text],input[type=search],input[type=number]{width:100%;min-height:50px;border:2px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 12px;font-size:17px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.btn{min-height:50px;border:2px solid var(--ink);background:var(--bg);border-radius:12px;padding:0 16px;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.light{background:#fff;color:#000;border-color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.hint{color:var(--mut);font-size:14px;margin:8px 2px 0}
+#msg{margin-top:12px;padding:12px 14px;border-radius:12px;font-weight:600;display:none}
+#msg.show{display:block}#msg.warn{background:light-dark(#fff3cf,#3a2d05)}#msg.bad{background:light-dark(#ffe1df,#3d1010)}#msg.good{background:light-dark(#d9f7e8,#0b2e1d)}
+#sugg{list-style:none;margin:6px 0 0;padding:0;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+#sugg:empty{display:none}
+#sugg li button{display:flex;gap:12px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:var(--bg);padding:12px;min-height:48px;cursor:pointer}
+#sugg li:first-child button{border-top:0}
+#art{margin-top:12px;border-radius:18px;background:var(--card);padding:16px;border-left:8px solid var(--blue)}
+#art[hidden]{display:none}
+#art .head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+#art .nr{font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#art .txt{font-size:18px;margin-top:6px}
+#art .meta{color:var(--mut);font-size:14px;margin-top:4px}
+#art.unknown{border-color:var(--amber)}
+#cancel{border:0;background:none;color:var(--mut);font-weight:700;min-height:44px;padding:0 4px;cursor:pointer}
+fieldset{border:0;padding:0;margin:14px 0 0}
+legend{font-weight:700;margin-bottom:8px}
+.seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;inset:0}
+.seg span{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;border:2px solid var(--line);border-radius:12px;background:var(--bg);font-weight:700;text-align:center;font-size:15px;line-height:1.1;padding:2px;cursor:pointer}
+.seg span small{font-weight:600;font-size:11px}
+.seg input:checked+span{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.seg input:focus-visible+span{outline:3px solid var(--amber);outline-offset:2px}
+.seg .inlist span{border-color:var(--blueink)}
+label.lbl{display:block;font-weight:700;margin:14px 0 6px}
+.qty{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px}
+.qty button{min-height:60px;border-radius:12px;border:2px solid var(--ink);background:var(--bg);font-size:28px;font-weight:800;cursor:pointer}
+.qty input{min-height:60px;text-align:center;font-size:28px;font-weight:800}
+#save{margin-top:14px;width:100%;min-height:64px;font-size:20px}
+.sofar{margin-top:10px;font-size:15px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.n{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+td.q{text-align:right;font-weight:800;font-size:18px;font-variant-numeric:tabular-nums}
+th.q{text-align:right}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tools .btn{flex:1 1 140px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:4px}
+.kpis div{background:var(--card);border-radius:14px;padding:12px}
+.kpis b{display:block;font-size:30px;font-weight:800;line-height:1.1}
+.kpis span{font-size:13px;color:var(--mut)}
+.del{border:0;background:none;color:var(--red);font-weight:700;min-height:44px;padding:0 6px;cursor:pointer}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+.warnbox{margin-top:12px;padding:12px 14px;border-radius:12px;background:light-dark(#fff3cf,#3a2d05);font-size:14px}
+#copyArea{width:100%;height:160px;margin-top:8px;font:13px/1.4 ui-monospace,monospace;border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}
+#copyArea[hidden]{display:none}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mut);font-weight:400;font-size:13px}.stack td:empty{display:none}.stack td.q{text-align:start}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="top"><h1>Inventur Scanner</h1><div id="count"></div></div>
+  <nav role="tablist">
+    <button role="tab" id="t-erf" aria-selected="true" data-v="erf">Scannen</button>
+    <button role="tab" id="t-sum" aria-selected="false" data-v="sum">Übersicht</button>
+    <button role="tab" id="t-log" aria-selected="false" data-v="log">Verlauf</button>
+  </nav>
+</header>
+<main>
+<section id="v-erf">
+  <div id="cam">
+    <video id="video" playsinline muted></video>
+    <div class="frame"></div>
+    <div id="scanstate">Kamera aus</div>
+    <div class="tb"><button type="button" id="torch" aria-pressed="false" hidden>Licht</button></div>
+    <div class="ov" id="ov">
+      <div id="ovtext">Kamera starten und Code in den Rahmen halten.</div>
+      <button type="button" class="btn light" id="start">Kamera starten</button>
+    </div>
+  </div>
+  <div class="row">
+    <input id="q" type="search" autocomplete="off" placeholder="Oder Nummer / Bezeichnung eintippen">
+  </div>
+  <ul id="sugg"></ul>
+  <div id="msg"></div>
+
+  <div id="art" hidden>
+    <div class="head"><div class="nr" id="a-nr"></div><button type="button" id="cancel">Abbrechen</button></div>
+    <div class="txt" id="a-txt"></div>
+    <div class="meta" id="a-meta"></div>
+    <fieldset>
+      <legend>Eichjahr (EJ)</legend>
+      <div class="seg" id="ej"></div>
+    </fieldset>
+    <label class="lbl" for="menge">Gezählte Menge</label>
+    <div class="qty">
+      <button type="button" id="minus" aria-label="weniger">−</button>
+      <input id="menge" type="number" inputmode="numeric" min="1" step="1" value="1">
+      <button type="button" id="plus" aria-label="mehr">+</button>
+    </div>
+    <div class="sofar" id="sofar"></div>
+    <button class="btn pri" id="save" type="button">Menge hinzufügen</button>
+  </div>
+</section>
+
+<section id="v-sum" hidden>
+  <div class="kpis">
+    <div><b id="k-art">0</b><span>Artikel / EJ</span></div>
+    <div><b id="k-st">0</b><span>Stück gesamt</span></div>
+    <div><b id="k-erf">0</b><span>Erfassungen</span></div>
+  </div>
+  <div class="row"><input id="f" type="search" autocomplete="off" placeholder="Filtern nach Nummer oder Bezeichnung"></div>
+  <div class="tools">
+    <button class="btn pri" id="dl" type="button">Summen als CSV</button>
+    <button class="btn" id="share" type="button" hidden>Teilen …</button>
+    <button class="btn" id="cp" type="button">Als Tabelle kopieren</button>
+  </div>
+  <textarea id="copyArea" readonly hidden aria-label="Tabelle zum Kopieren"></textarea>
+  <div class="warnbox">Die Daten liegen nur auf diesem Handy. Nach dem Zählen exportieren – Browserdaten löschen oder ein anderes Handy heißt: Daten weg.</div>
+  <table class="stack" id="sumT">
+    <thead><tr><th>Artikel</th><th>Bezeichnung</th><th>EJ</th><th class="q">Menge</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="empty" id="sumE">Noch nichts erfasst.</div>
+</section>
+
+<section id="v-log" hidden>
+  <p class="hint">Alle einzelnen Erfassungen, neueste zuerst. Falsche Einträge hier löschen – die Summe passt sich an.</p>
+  <div class="tools"><button class="btn" id="dlAll" type="button">Einzelerfassungen als CSV</button></div>
+  <table class="stack" id="logT">
+    <thead><tr><th>Zeit</th><th>Artikel</th><th>EJ</th><th class="q">Menge</th><th></th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <div class="empty" id="logE">Noch nichts erfasst.</div>
+  <label class="lbl" for="inv">Inventur</label>
+  <input id="inv" type="text" value="Inventur 2026">
+  <p class="hint">Neue Erfassungen werden unter diesem Namen gespeichert; Übersicht und Verlauf zeigen nur diese Inventur. Für die nächste Inventur einfach den Namen ändern.</p>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.8/dist/iife/reader/index.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const EJS = [['2023','2023'],['2024','2024'],['2025','2025'],['2026','2026'],['ohne','EJ nicht<small>erforderlich</small>']];
+const ejLabel = e => e === 'ohne' ? 'ohne EJ' : e;
+const KEY = 'inv-scanner-entries';
+
+let ART = new Map(), list = [], all = [], rows = [], cur = null;
+try { all = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { all = []; }
+try { const v = localStorage.getItem('inv-scanner-name'); if (v) $('inv').value = v; } catch (e) {}
+const invName = () => $('inv').value.trim() || 'Inventur';
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(all)); return true; }
+  catch (e) { msg('bad', 'Speichern auf dem Handy fehlgeschlagen! Bitte sofort exportieren.'); return false; }
+}
+function filterRows() { const n = invName(); rows = all.filter(r => r.inventur === n); }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+/* ---------- Tabs ---------- */
+function show(v) {
+  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-selected', b.dataset.v === v);
+  for (const s of ['erf','sum','log']) $('v-' + s).hidden = s !== v;
+  if (v !== 'erf') { stopCam(); render(); }
+}
+for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.v));
+function msg(cls, text) { const m = $('msg'); m.textContent = text || ''; m.className = text ? 'show ' + cls : ''; }
+
+/* ---------- Artikelliste ---------- */
+fetch('artikel.json').then(r => r.json()).then(a => {
+  list = a.map(([n, t, y]) => ({ n, t, y }));
+  ART = new Map(list.map(x => [x.n, x]));
+}).catch(() => msg('bad', 'Artikelliste konnte nicht geladen werden. Nummern lassen sich trotzdem erfassen.'));
+
+/* ---------- Codetext auswerten ---------- */
+// z. B. MUB0;2605;141410;20484;13328;;2602;26 → Feld 4 = Artikelnummer (K), letztes Feld = EJ
+function parseCode(text) {
+  const t = String(text).trim();
+  const f = t.split(/[;,|\s]+/);
+  let nr = null, ej = null;
+  if (t.includes(';')) {
+    const p = t.split(';');
+    if (/^\d{5}$/.test(p[3] || '')) nr = p[3];
+    const last = p[p.length - 1].trim();
+    if (/^2[3-6]$/.test(last)) ej = '20' + last;
+  }
+  if (!nr || (ART.size && !ART.has(nr))) { const hit = f.find(x => /^\d{5}$/.test(x) && ART.has(x)); if (hit) nr = hit; }
+  if (!nr) nr = f.find(x => /^\d{5}$/.test(x)) || null;
+  return { nr, ej };
+}
+
+/* ---------- Artikelkarte ---------- */
+const total = (nr, ej) => rows.reduce((s, r) => s + (r.nr === nr && r.ej === ej ? r.menge : 0), 0);
+function selectArticle(nr, ejHint, source) {
+  const a = ART.get(nr);
+  cur = { nr, t: a ? a.t : '' };
+  pauseScan();
+  $('art').hidden = false;
+  $('art').classList.toggle('unknown', !a);
+  $('a-nr').textContent = nr;
+  $('a-txt').textContent = a ? a.t : 'Nicht in der Artikelliste';
+  const inList = a && a.y.length ? 'Liste 2025: EJ ' + a.y.join(', ') : (a ? 'Liste 2025: ohne EJ' : 'Trotzdem erfassbar.');
+  $('a-meta').textContent = (source ? source + ' · ' : '') + inList;
+  const pre = ejHint || (a && !a.y.length ? 'ohne' : null);
+  $('ej').innerHTML = EJS.map(([v, l]) =>
+    `<label class="${a && a.y.includes(v) ? 'inlist' : ''}"><input type="radio" name="ej" value="${v}" ${v === pre ? 'checked' : ''}><span>${l}</span></label>`).join('');
+  $('menge').value = 1;
+  $('sugg').innerHTML = '';
+  msg(a ? '' : 'warn', a ? '' : 'Artikelnummer ' + nr + ' steht nicht in der Artikelliste. Bitte prüfen – speichern geht trotzdem.');
+  updateSofar();
+  $('art').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+const curEj = () => document.querySelector('input[name=ej]:checked')?.value || null;
+function updateSofar() {
+  if (!cur) return;
+  const ej = curEj();
+  $('save').disabled = !ej;
+  $('sofar').innerHTML = ej ? `Bisher gezählt (${esc(ejLabel(ej))}): <b>${total(cur.nr, ej)}</b> Stück` : 'Bitte EJ wählen.';
+}
+function closeCard() { $('art').hidden = true; cur = null; resumeScan(); window.scrollTo({ top: 0 }); }
+$('ej').addEventListener('change', updateSofar);
+$('minus').addEventListener('click', () => { $('menge').value = Math.max(1, (parseInt($('menge').value) || 1) - 1); });
+$('plus').addEventListener('click', () => { $('menge').value = (parseInt($('menge').value) || 0) + 1; });
+$('cancel').addEventListener('click', () => { msg('', ''); closeCard(); });
+
+$('save').addEventListener('click', () => {
+  const ej = curEj(), menge = parseInt($('menge').value, 10);
+  if (!cur || !ej) return;
+  if (!(menge > 0)) { msg('bad', 'Bitte eine Menge größer 0 eintragen.'); return; }
+  const e = { id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7), nr: cur.nr, text: cur.t, ej, menge, zeit: Date.now(), inventur: invName() };
+  all.push(e);
+  if (!persist()) { all.pop(); return; }
+  filterRows();
+  msg('good', `${menge} × ${cur.nr} (${ejLabel(ej)}) gespeichert. Summe jetzt ${total(cur.nr, ej)}.`);
+  lastCode = ''; cooldownUntil = Date.now() + 800; lastSavedNr = cur.nr; sameUntil = Date.now() + 3500;
+  closeCard(); render();
+});
+
+/* ---------- Suche ---------- */
+$('q').addEventListener('input', () => {
+  const v = $('q').value.trim();
+  if (!v || v.includes(';')) { $('sugg').innerHTML = ''; return; }
+  const lv = v.toLowerCase();
+  const hits = list.filter(x => x.n.startsWith(v) || x.t.toLowerCase().includes(lv)).slice(0, 8);
+  $('sugg').innerHTML = hits.map(x => `<li><button type="button" data-n="${esc(x.n)}"><b>${esc(x.n)}</b><span>${esc(x.t)}</span></button></li>`).join('')
+    + (/^\d{5}$/.test(v) && !ART.has(v) ? `<li><button type="button" data-n="${esc(v)}"><b>${esc(v)}</b><span>nicht in Liste – trotzdem erfassen</span></button></li>` : '');
+});
+$('q').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const p = parseCode($('q').value);
+  if (p.nr) { selectArticle(p.nr, p.ej, 'Eingabe'); $('q').value = ''; } else msg('bad', 'Keine 5-stellige Artikelnummer gefunden.');
+});
+$('sugg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-n]');
+  if (b) { selectArticle(b.dataset.n, null, 'Suche'); $('q').value = ''; }
+});
+
+/* ---------- Live-Kamera ---------- */
+let stream = null, scanning = false, timer = null, detector = null, Z = null, lastCode = '', cooldownUntil = 0, lastSavedNr = '', sameUntil = 0;
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const video = $('video');
+function scanState(t) { $('scanstate').textContent = t; }
+
+async function initDecoders() {
+  if (!detector && 'BarcodeDetector' in window) {
+    try {
+      const fm = await BarcodeDetector.getSupportedFormats();
+      const want = ['data_matrix', 'qr_code'].filter(f => fm.includes(f));
+      if (want.includes('data_matrix')) detector = new BarcodeDetector({ formats: want });
+    } catch (e) {}
+  }
+  if (!detector && !Z && window.ZXingWASM) {
+    // .wasm kommt automatisch von cdn.jsdelivr.net (gleiche Version), offline aus dem Cache
+    Z = window.ZXingWASM;
+  }
+}
+async function startCam() {
+  if (!navigator.mediaDevices?.getUserMedia) { $('ovtext').textContent = 'Dieser Browser erlaubt keinen Kamerazugriff. Bitte in Chrome oder Safari öffnen.'; return; }
+  $('ovtext').textContent = 'Kamera wird gestartet …';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+  } catch (e) {
+    $('ovtext').textContent = e.name === 'NotAllowedError' ? 'Kamerazugriff wurde abgelehnt. Bitte in den Browser-Einstellungen für diese Seite erlauben.' : 'Kamera konnte nicht gestartet werden (' + e.name + ').';
+    return;
+  }
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  const track = stream.getVideoTracks()[0];
+  try {
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    $('torch').hidden = !caps.torch;
+    if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+  } catch (e) {}
+  $('ov').hidden = true;
+  scanState('Lade Leser …');
+  try { await initDecoders(); } catch (e) { scanState('Leser-Fehler'); return; }
+  scanning = !cur;
+  scanState(scanning ? 'Suche Code …' : 'Pausiert');
+  loop();
+}
+function stopCam() {
+  scanning = false; clearTimeout(timer);
+  if (stream) for (const t of stream.getTracks()) t.stop();
+  stream = null; video.srcObject = null;
+  $('ov').hidden = false; $('ovtext').textContent = 'Kamera ist aus.'; $('start').textContent = 'Kamera starten';
+  $('torch').hidden = true; $('torch').setAttribute('aria-pressed', 'false');
+  scanState('Kamera aus');
+}
+function pauseScan() { scanning = false; if (stream) scanState('Pausiert'); }
+function resumeScan() { if (stream) { scanning = true; scanState('Suche Code …'); } }
+
+async function grab() {
+  const w = video.videoWidth, h = video.videoHeight;
+  if (!w) return [];
+  if (detector) {
+    const r = await detector.detect(video);
+    return r.map(x => x.rawValue);
+  }
+  // mittleren Bereich ausschneiden (wie der Rahmen), max. 1000 px
+  const cw = Math.round(w * 0.7), ch = Math.round(h * 0.7);
+  const s = Math.min(1, 1000 / Math.max(cw, ch));
+  canvas.width = Math.round(cw * s); canvas.height = Math.round(ch * s);
+  ctx.drawImage(video, (w - cw) / 2, (h - ch) / 2, cw, ch, 0, 0, canvas.width, canvas.height);
+  const r = await Z.readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), { formats: ['DataMatrix', 'QRCode'], tryHarder: true, tryRotate: true, tryInvert: false, maxNumberOfSymbols: 2 });
+  return r.filter(x => x.isValid && x.text).map(x => x.text);
+}
+async function loop() {
+  clearTimeout(timer);
+  if (!stream) return;
+  if (scanning && Date.now() > cooldownUntil && !document.hidden) {
+    try {
+      const texts = await grab();
+      if (scanning && !texts.length && Date.now() > sameUntil) scanState('Suche Code …');
+      if (scanning && texts.length) {
+        let best = null;
+        for (const t of texts) { const p = parseCode(t); if (p.nr && (!best || ART.has(p.nr))) best = p; }
+        const same = best && best.nr === lastSavedNr && Date.now() < sameUntil;
+        if (same) scanState('Gerade gespeichert – nächster Code');
+        else if (best) {
+          if (navigator.vibrate) navigator.vibrate(80);
+          $('cam').classList.add('hit'); setTimeout(() => $('cam').classList.remove('hit'), 500);
+          selectArticle(best.nr, best.ej, 'Gescannt' + (best.ej ? ', EJ ' + best.ej + ' aus Code' : ''));
+        } else if (texts[0] !== lastCode) {
+          lastCode = texts[0];
+          msg('warn', 'Code gelesen, aber keine 5-stellige Artikelnummer darin: ' + texts[0]);
+        }
+      }
+    } catch (e) {}
+  }
+  timer = setTimeout(loop, detector ? 120 : 200);
+}
+$('start').addEventListener('click', startCam);
+$('torch').addEventListener('click', async () => {
+  const track = stream?.getVideoTracks()[0];
+  if (!track) return;
+  const on = $('torch').getAttribute('aria-pressed') !== 'true';
+  try { await track.applyConstraints({ advanced: [{ torch: on }] }); $('torch').setAttribute('aria-pressed', String(on)); } catch (e) {}
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stopCam(); });
+
+/* ---------- Übersicht & Verlauf ---------- */
+function sums() {
+  const m = new Map();
+  for (const r of rows) {
+    const k = r.nr + '|' + r.ej;
+    const o = m.get(k) || { nr: r.nr, ej: r.ej, text: r.text || ART.get(r.nr)?.t || '', menge: 0 };
+    o.menge += r.menge; m.set(k, o);
+  }
+  return [...m.values()].sort((a, b) => a.nr.localeCompare(b.nr) || a.ej.localeCompare(b.ej));
+}
+function render() {
+  const s = sums(), fv = $('f').value.trim().toLowerCase();
+  const st = s.reduce((a, b) => a + b.menge, 0);
+  $('k-art').textContent = s.length; $('k-st').textContent = st.toLocaleString('de-DE'); $('k-erf').textContent = rows.length;
+  $('count').textContent = rows.length ? `${rows.length} Erfassungen` : '';
+  const fs = fv ? s.filter(x => x.nr.includes(fv) || x.text.toLowerCase().includes(fv)) : s;
+  $('sumT').tBodies[0].innerHTML = fs.map(x => `<tr><td class="n">${esc(x.nr)}</td><td>${esc(x.text)}</td><td>${esc(ejLabel(x.ej))}</td><td class="q">${x.menge}</td></tr>`).join('');
+  $('sumE').hidden = s.length > 0; $('sumT').hidden = !fs.length;
+  const l = [...rows].sort((a, b) => b.zeit - a.zeit);
+  $('logT').tBodies[0].innerHTML = l.map(r => `<tr><td>${esc(new Date(r.zeit).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td><td class="n">${esc(r.nr)}</td><td>${esc(ejLabel(r.ej))}</td><td class="q">${Number(r.menge)}</td><td><button class="del" type="button" data-id="${esc(r.id)}">Löschen</button></td></tr>`).join('');
+  $('logE').hidden = rows.length > 0; $('logT').hidden = !rows.length;
+}
+$('f').addEventListener('input', render);
+$('logT').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]');
+  if (!b) return;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich?'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Löschen'; }, 4000); return; }
+  all = all.filter(r => r.id !== b.dataset.id); persist(); filterRows(); render();
+});
+$('inv').addEventListener('change', () => { try { localStorage.setItem('inv-scanner-name', invName()); } catch (e) {} filterRows(); render(); });
+
+/* ---------- Export ---------- */
+const q = v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
+const csvSums = () => ['Artikelnummer;Bezeichnung;EJ;Menge'].concat(sums().map(x => [x.nr, q(x.text), ejLabel(x.ej), x.menge].join(';'))).join('\r\n');
+const csvAll = () => ['Zeit;Artikelnummer;Bezeichnung;EJ;Menge;Inventur'].concat([...rows].sort((a, b) => a.zeit - b.zeit).map(r => [new Date(r.zeit).toLocaleString('de-DE'), r.nr, q(r.text), ejLabel(r.ej), r.menge, q(r.inventur)].join(';'))).join('\r\n');
+function fname(kind) { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${invName().replace(/[^\w-]+/g, '_')}_${kind}_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.csv`; }
+function download(name, text) {
+  const blob = new Blob(['\ufeff' + text], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('dl').addEventListener('click', () => download(fname('Summen'), csvSums()));
+$('dlAll').addEventListener('click', () => download(fname('Einzeln'), csvAll()));
+if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] })) {
+  $('share').hidden = false;
+  $('share').addEventListener('click', async () => {
+    const f = new File(['\ufeff' + csvSums()], fname('Summen'), { type: 'text/csv' });
+    try { await navigator.share({ files: [f], title: invName() }); } catch (e) {}
+  });
+}
+$('cp').addEventListener('click', async () => {
+  const t = csvSums().replace(/;/g, '\t');
+  try { await navigator.clipboard.writeText(t); $('cp').textContent = 'Kopiert ✓'; setTimeout(() => $('cp').textContent = 'Als Tabelle kopieren', 2000); }
+  catch (e) { const a = $('copyArea'); a.hidden = false; a.value = t; a.select(); }
+});
+
+/* ---------- Offline ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+filterRows(); render();
+}
+</script>
+</body>
+</html>
